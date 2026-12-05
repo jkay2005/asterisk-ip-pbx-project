@@ -1,0 +1,33 @@
+# Credentials and secrets
+.env
+.env.*
+*.key
+*.pem
+secrets/
+credentials/
+
+# Virtual machine files
+*.vmdk
+*.vdi
+*.ova
+*.ovf
+
+# PBX backups
+*.backup
+*.bak
+*.tar.gz
+*.tgz
+
+# Packet captures - review before publishing
+# *.pcap
+# *.pcapng
+
+# Logs and temporary files
+*.log
+*.tmp
+*.cache
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
