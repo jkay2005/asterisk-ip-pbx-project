@@ -14,26 +14,28 @@
 
 ## 📌 Project Overview
 
-This repository documents the design, deployment, configuration, functional testing, and protocol-level packet analysis of an **IP-PBX (Internet Protocol Private Branch Exchange) telephony system** built with **FreePBX 16.0.33** and **Asterisk 18.16.0** (Sangoma 7) in a VMware Workstation virtualized environment.
+This repository documents the design, deployment, configuration, functional testing, and protocol-level traffic analysis of an **IP-PBX (Internet Protocol Private Branch Exchange) telephony system** built with **FreePBX 16.0.33** and **Asterisk 18.16.0** (Sangoma 7) in a VMware Workstation virtualized environment.
 
-The project implements a two-PBX VoIP infrastructure simulating an enterprise phone system (`PBX A`) connected to an external carrier/partner PBX (`PBX B`), supporting internal extension communication (PJSIP & IAX2), inter-PBX trunking, inbound and outbound call routing, Interactive Voice Response (IVR), voicemail services, and detailed SIP/SDP/RTP traffic analysis using **Wireshark**.
+The project implements a two-PBX VoIP infrastructure simulating an enterprise phone system (`PBX A`) connected to an external carrier/partner PBX (`PBX B`), supporting internal communication (PJSIP & IAX2), inter-PBX trunking, inbound/outbound routing, Ring Groups, Conference Bridge, IVR, voicemail, and SIP/SDP/RTP packet analysis with **Wireshark**.
+
+> **Note:** This `README.md` provides a high-level overview of the project. Detailed step-by-step guides, configuration breakdowns, and protocol analysis will be maintained in [`docs/`](docs/).
 
 ---
 
 ## ✨ Key Features & Capabilities
 
-* **Dual IP-PBX Infrastructure:** Deployed two independent FreePBX 16 / Asterisk 18 servers (`pbx-company-11` and `pbx-outside-11`) on VMware Workstation over a Host-only network (`VMnet2`).
-* **Multi-Protocol Extension Management:** Configured internal extensions using both **PJSIP** and **IAX2**, registered via **MicroSIP 3.21.6** and **Zoiper 5** softphone clients.
-* **Inter-PBX PJSIP Trunking:** Connected `PBX A` and `PBX B` via IP-based PJSIP trunks (`TO_OUTSIDE_11` and `TO_COMPANY_11`) over UDP port `5060`.
-* **Dialplan & Call Routing:** Implemented outbound prefix dialing (`9` + `0951000011`) and inbound routing (`0952014311` → IVR) across both PBX systems.
-* **Interactive Voice Response (IVR) & Voicemail:** Configured automated greetings, DTMF menu navigation (replay, voicemail recording), and mailbox retrieval.
-* **SIP/SDP/RTP Packet Analysis:** Captured and analyzed live VoIP traffic in Wireshark across registration, call setup (B2BUA two-leg signaling), RTP media quality (jitter & packet loss), normal call termination (`BYE`), and pre-answer cancellation (`CANCEL` / `487`).
+* **Dual IP-PBX Infrastructure:** Two independent FreePBX 16 / Asterisk 18 virtual machines (`pbx-company-11` and `pbx-outside-11`) interconnected via a VMware Host-only network (`VMnet2`).
+* **Multi-Protocol Extensions:** Internal extensions configured with **PJSIP** and **IAX2**, registered on **MicroSIP 3.21.6** and **Zoiper 5**.
+* **Inter-PBX PJSIP Trunking:** IP-based PJSIP trunks (`TO_OUTSIDE_11` and `TO_COMPANY_11`) linking `PBX A` and `PBX B` over UDP port `5060`.
+* **Call Routing, Ring Groups & Conference:** Outbound prefix dialing (`9`), inbound DID routing, department Ring Groups, and a multi-party Conference Bridge.
+* **IVR & Voicemail:** Automated company greetings with DTMF menu navigation, department announcements, and per-extension voicemail boxes.
+* **VoIP Traffic Analysis:** Wireshark packet captures covering SIP registration, call setup (B2BUA), RTP audio transport, call termination (`BYE`), and call cancellation (`CANCEL` / `487`).
 
 ---
 
 ## 🏗️ System Architecture & Network Topology
 
-The lab environment consists of two FreePBX virtual machines interconnected via a VMware Host-only network (`VMnet2: 192.168.56.0/24`), while the Windows host runs softphone clients and Wireshark. Each VM uses `eth1` (static IP on `VMnet2`) for VoIP lab traffic and `eth0` (NAT) for package installation and management.
+The lab runs two FreePBX virtual machines on VMware Workstation using `eth1` (Host-only `VMnet2: 192.168.56.0/24`) for VoIP traffic and `eth0` (NAT) for management. Softphone clients and Wireshark run on the Windows host (`192.168.56.1`).
 
 ### Infrastructure Components
 
@@ -42,7 +44,7 @@ The lab environment consists of two FreePBX virtual machines interconnected via 
 | **PBX A** | `pbx-company-11` | `192.168.56.10/24` | Company IP-PBX (FreePBX 16.0.33 / Asterisk 18.16.0) |
 | **PBX B** | `pbx-outside-11` | `192.168.56.20/24` | Simulated external IP-PBX (FreePBX 16.0.33 / Asterisk 18.16.0) |
 | **Windows Host** | `VMnet2` Adapter | `192.168.56.1` | Hosts MicroSIP 3.21.6, Zoiper 5, and Wireshark |
-| **Virtual Network** | `VMnet2` (Host-only) | `192.168.56.0/24` | Connects PBX A, PBX B, and Windows softphones |
+| **Virtual Network** | `VMnet2` (Host-only) | `192.168.56.0/24` | Connects PBX A, PBX B, and softphone endpoints |
 
 ### Network Topology
 
@@ -62,104 +64,22 @@ The lab environment consists of two FreePBX virtual machines interconnected via 
 | **VoIP Signaling** | SIP (PJSIP over UDP/5060), IAX2 (UDP/4569) |
 | **Session & Media** | SDP (Offer/Answer), RTP (G.711u / `PCMU/8000`) |
 | **Softphone Clients** | MicroSIP 3.21.6 (PJSIP), Zoiper 5 (IAX2) |
-| **Network Analysis** | Wireshark (Flow Graph, RTP Stream Analysis) |
+| **Network Analysis** | Wireshark |
 
 ---
 
-## ⚙️ Implementation & Configuration
+## ⚙️ Configuration, Testing & Analysis Summary
 
-### 1. Extensions Configuration
-
-* **PBX A (`192.168.56.10`)** – 7 internal extensions across 4 departments:
-
-| Department / Role | Extension | Protocol | Client |
-| :--- | :--- | :--- | :--- |
-| Giám đốc (Director) | `5115` | `IAX2` | Zoiper 5 |
-| Nhân sự (HR) | `6116` | `PJSIP` | MicroSIP 3.21.6 |
-| Kỹ thuật (Technical) | `7111`, `7112` | `IAX2`, `PJSIP` | — |
-| Bán hàng (Sales) | `8110`, `8116`, `8118` | `PJSIP`, `IAX2`, `PJSIP` | — |
-
-* **PBX B (`192.168.56.20`)** – Simulated external subscriber: `0951000011` (`PJSIP`, registered on MicroSIP).
-
-### 2. Inter-PBX PJSIP Trunks
-
-| Parameter | PBX A → PBX B | PBX B → PBX A |
-| :--- | :--- | :--- |
-| **Trunk Name** | `TO_OUTSIDE_11` | `TO_COMPANY_11` |
-| **SIP Server / Port** | `192.168.56.20:5060` | `192.168.56.10:5060` |
-| **Match Permit** | `192.168.56.20/32` | `192.168.56.10/32` |
-| **Transport** | `UDP` | `UDP` |
-| **Authentication / Registration** | `None` / `None` | `None` / `None` |
-| **Context / Direct Media** | `from-pstn` / `No` | `from-pstn` / `No` |
-
-### 3. Dialplan & Call Routing
-
-* **Outbound Call (`OUT_EXTERNAL_11` on PBX A):** Dialing `90951000011` strips prefix `9` and routes `0951000011` over trunk `TO_OUTSIDE_11` to PBX B, where Inbound Route `IN_EXTERNAL_11` delivers the call to extension `0951000011`.
-* **Inbound Call:** Calls to the simulated public number `0952014311` route through PBX B to the IVR on PBX A.
-* **IVR & Voicemail:** Automated greeting with DTMF navigation (`5` to replay greeting, `4` for voicemail recording, `500` for mailbox retrieval).
-
-### 4. CLI Verification Commands
-
-```bash
-asterisk -rx "pjsip show transports"
-asterisk -rx "pjsip show contacts"
-asterisk -rx "iax2 show peers"
-```
-
----
-
-## 🧪 System Testing & Validation
-
-The system was validated using **Zoiper 5** (`5115`), **MicroSIP 3.21.6** (`6116`, `0951000011`), Asterisk CLI checks, and Wireshark captures.
-
-| Test Case | Testing Procedure | Expected Result | Status |
-| :--- | :--- | :--- | :--- |
-| **SIP & IAX2 Registration** | Register `6116`, `0951000011` (PJSIP) and `5115` (IAX2) | `pjsip show contacts` shows `Avail`; `iax2 show peers` shows `OK` | ✅ Passed |
-| **Internal Calling** | Bidirectional calls between `6116` and `5115` | Ringing, audio, and hangup work in both directions | ✅ Passed |
-| **Inter-PBX Outbound Call** | `5115` dials `90951000011` via `TO_OUTSIDE_11` | `0951000011` rings, answers, and exchanges RTP audio | ✅ Passed |
-| **Call Termination (`BYE`)** | Hang up an active call from caller side | `BYE` → `200 OK` exchanged on both SIP legs | ✅ Passed |
-| **Call Cancellation (`CANCEL`)** | `5115` calls `90951000011` and cancels before answer | `CANCEL` → `200 OK` → `487 Request Terminated` → `ACK` | ✅ Passed |
-| **Inbound Calling & IVR** | Call `0952014311` routed via PBX B to PBX A IVR | Company greeting plays; DTMF `5` replays, `4` records voicemail | ✅ Passed |
-| **Voicemail Retrieval** | Access mailbox via extension `500` | Recorded voicemail is retrieved | ✅ Passed |
-
----
-
-## 🔬 Network Protocol Analysis (`packet-analysis/`)
-
-Wireshark captures were collected on `VMnet2` (`192.168.56.0/24`) for the call scenario `5115` (IAX2) → `PBX A` → `PBX B` → `0951000011` (MicroSIP). Because `5115 – PBX A` uses IAX2, SIP signaling is observed on two legs (`PBX A – PBX B` and `PBX B – MicroSIP`), each with its own `Call-ID` due to Asterisk acting as a **B2BUA (Back-to-Back User Agent)**.
-
-### Packet Capture Files
-
-| Capture File | Scenario | Key Observations |
-| :--- | :--- | :--- |
-| [`01_register_11.pcapng`](packet-analysis/01_register_11.pcapng) | MicroSIP `0951000011` registering on PBX B | Frames 24–27: `REGISTER` (`CSeq 17914`) → `401 Unauthorized` → `REGISTER` with `Authorization` (`CSeq 17915`) → `200 OK` (`expires=299`). |
-| [`02_answer_bye_11.pcapng`](packet-analysis/02_answer_bye_11.pcapng) | Complete call setup, RTP audio, and `BYE` | `INVITE` → `100 Trying` → `183 Session Progress` / `180 Ringing` → `200 OK` → `ACK`; SDP negotiates `PCMU/8000` (G.711u); 4 bidirectional RTP streams (`0%` packet loss); `BYE` → `200 OK` ends both legs. |
-| [`03_cancel_11.pcapng`](packet-analysis/03_cancel_11.pcapng) | Caller hangs up before receiver answers | Frames 6439–6446: `CANCEL` → `200 OK (CANCEL)` → `487 Request Terminated` → `ACK` on both legs (`CSeq 9202` and `10406`). |
-
-### Observed SIP Methods & Response Codes
-
-| SIP Message | Purpose in Lab Captures |
-| :--- | :--- |
-| `REGISTER` | Registers SIP endpoint (`0951000011`) with PBX B Registrar. |
-| `401 Unauthorized` | Challenges initial `REGISTER` to request digest authentication. |
-| `INVITE` | Initiates call session and carries SDP Offer (`c=`, `m=audio`, `a=rtpmap:0 PCMU/8000`). |
-| `100 Trying` | Indicates the PBX/endpoint is processing the `INVITE`. |
-| `183 Session Progress` | Signals early media / call progress on the `PBX B → PBX A` trunk leg. |
-| `180 Ringing` | Indicates the destination MicroSIP endpoint is ringing. |
-| `200 OK` | Confirms `REGISTER`, `INVITE` (with SDP Answer), `BYE`, or `CANCEL` (distinguished by `CSeq` method). |
-| `ACK` | Acknowledges final response (`200 OK` or `487 Request Terminated`) to `INVITE`. |
-| `BYE` | Terminates an established call session (`CSeq` increments from `INVITE`). |
-| `CANCEL` | Cancels a pending `INVITE` before `200 OK` (shares the same `CSeq` number as `INVITE`). |
-| `487 Request Terminated` | Final response confirming the `INVITE` transaction was terminated by `CANCEL`. |
-
-### Observed RTP Streams (`02_answer_bye_11.pcapng`)
-
-| RTP Stream (`Src → Dst`) | Packets | Packet Loss | Mean Jitter (ms) | Max Jitter (ms) |
-| :--- | :---: | :---: | :---: | :---: |
-| `192.168.56.20:18548 → 192.168.56.10:13362` | 3,087 | 0 (0%) | 0.203 | 0.994 |
-| `192.168.56.10:13362 → 192.168.56.20:18548` | 3,074 | 0 (0%) | 10.404 | 16.203 |
-| `192.168.56.1:4000 → 192.168.56.20:11140` | 1,413 | 0 (0%) | 0.268 | 0.520 |
-| `192.168.56.20:11140 → 192.168.56.1:4000` | 1,381 | 0 (0%) | 11.102 | 16.272 |
+* **PBX Configuration ([`configuration/`](configuration/)):** Exported Asterisk/FreePBX configuration files organized separately for `PBX_A` and `PBX_B` across `sip/`, `extensions/`, `dialplan/`, and `voicemail/`.
+* **Functional Testing ([`screenshots/`](screenshots/)):** Visual evidence of VM setup, PBX configuration, softphone registration, internal/inter-PBX calls, IVR, Ring Groups, Conference, Voicemail, and CLI checks (`pjsip show contacts`, `iax2 show peers`, `confbridge list`).
+* **Packet Captures ([`packet-analysis/`](packet-analysis/)):**
+  * [`01_register_11.pcapng`](packet-analysis/01_register_11.pcapng) — SIP endpoint registration (`REGISTER` → `401 Unauthorized` → `REGISTER` → `200 OK`).
+  * [`02_answer_bye_11.pcapng`](packet-analysis/02_answer_bye_11.pcapng) — End-to-end call establishment (`INVITE` → `100`/`183`/`180` → `200 OK` → `ACK`), SDP/RTP media exchange, and termination (`BYE` → `200 OK`).
+  * [`03_cancel_11.pcapng`](packet-analysis/03_cancel_11.pcapng) — Pre-answer call cancellation (`CANCEL` → `200 OK` → `487 Request Terminated` → `ACK`).
+* **Detailed Documentation ([`docs/`](docs/)):**
+  * [`deployment-guide.md`](docs/deployment-guide.md) — VMware networking, FreePBX installation, cloning, and softphone setup.
+  * [`configuration-guide.md`](docs/configuration-guide.md) — Extensions, PJSIP trunks, dialplan routes, Ring Groups, IVR, Conference, and Voicemail.
+  * [`packet-analysis-and-testing.md`](docs/packet-analysis-and-testing.md) — Functional test results and Wireshark SIP/SDP/RTP protocol analysis.
 
 ---
 
@@ -170,22 +90,29 @@ asterisk-ip-pbx-project/
 │
 ├── README.md
 ├── .gitignore
-├── 23520729_DuongGiaKhiem_23520450_DoThaiHau_23520806_TranNguyenTrungKien_ASS2.pdf
 │
 ├── architecture/
 │   ├── network-topology.drawio
 │   └── network-topology.png
 │
-├── asset/
-│   └── lab2.docx
-│
 ├── configuration/
 │   ├── dialplan/
+│   │   ├── PBX_A/
+│   │   └── PBX_B/
 │   ├── extensions/
+│   │   ├── PBX_A/
+│   │   └── PBX_B/
 │   ├── sip/
+│   │   ├── PBX_A/
+│   │   └── PBX_B/
 │   └── voicemail/
+│       ├── PBX_A/
+│       └── PBX_B/
 │
 ├── docs/
+│   ├── deployment-guide.md
+│   ├── configuration-guide.md
+│   └── packet-analysis-and-testing.md
 │
 ├── packet-analysis/
 │   ├── 01_register_11.pcapng
@@ -208,9 +135,13 @@ asterisk-ip-pbx-project/
 | :--- | :--- |
 | **Project Name** | Asterisk-Based IP-PBX System Deployment & Configuration |
 | **Course** | NT536.R11 – Multimedia Communication Technology |
-| **Instructor** | Đỗ Thị Hương Lan |
+| **Instructor** | ThS. Đỗ Thị Hương Lan |
 | **Group** | Group 11 |
+<<<<<<< HEAD
 | **Members** | Dương Gia Khiêm (`23520729`) · Trần Nguyễn Trung Kiên (`23520806`)  · Đỗ Thái Hậu (`23520450`) |
+=======
+| **Members** | Dương Gia Khiêm  · Trần Nguyễn Trung Kiên ·  Đỗ Thái Hậu |
+>>>>>>> c418534 (docs: add deployment, configuration, and packet analysis guides with screenshots)
 | **Institution** | University of Information Technology (UIT) – VNU-HCM |
 | **PBX Platform** | FreePBX 16.0.33 / Asterisk 18.16.0 (Sangoma 7) |
 
@@ -218,4 +149,4 @@ asterisk-ip-pbx-project/
 
 ## ⚠️ Disclaimer
 
-This project was developed for academic and educational purposes as part of the NT536.R11 course at the University of Information Technology (UIT), VNU-HCM. All external phone numbers (`0951000011`, `0952014311`) are simulated in a local virtualized lab environment and are not connected to the public PSTN.
+This project was developed for academic and educational purposes as part of the NT536.R11 course at the University of Information Technology (UIT), VNU-HCM. All external phone numbers and endpoints are simulated in a local virtualized lab environment and are not connected to the public PSTN.
