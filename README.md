@@ -210,7 +210,7 @@ asterisk-ip-pbx-project/
 | **Course** | NT536.R11 – Multimedia Communication Technology |
 | **Instructor** | Đỗ Thị Hương Lan |
 | **Group** | Group 11 |
-| **Members** | Trần Nguyễn Trung Kiên (`23520806`) · Dương Gia Khiêm (`23520729`) · Đỗ Thái Hậu (`23520450`) |
+| **Members** | Dương Gia Khiêm (`23520729`) · Trần Nguyễn Trung Kiên (`23520806`)  · Đỗ Thái Hậu (`23520450`) |
 | **Institution** | University of Information Technology (UIT) – VNU-HCM |
 | **PBX Platform** | FreePBX 16.0.33 / Asterisk 18.16.0 (Sangoma 7) |
 
